@@ -72,6 +72,12 @@ def _cmd_check(args: argparse.Namespace) -> int:
         settings = replace(settings, offline=True)
     text = (args.text or "").strip()
     if args.url:
+        if settings.offline:
+            print(
+                "URLs cannot be fetched in offline mode. Use --text instead.",
+                file=sys.stderr,
+            )
+            return 2
         text = _scrape(args.url, settings).strip()
         if not text:
             print(
