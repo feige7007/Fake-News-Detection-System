@@ -58,7 +58,14 @@ def classify_media_type(filename: str, data: bytes, content_type: str = "") -> s
         return "image"
     if prefix[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image"
+    suffix = Path(filename or "").suffix.lower()
     if b"ftyp" in prefix[4:12]:
+        # M4A/AAC audio also lives in an MP4 container (brand "M4A ", "M4B ").
+        if suffix in {".m4a", ".m4b", ".aac"}:
+            return "audio"
+        brand = data[8:12]
+        if brand in {b"M4A ", b"M4B "}:
+            return "audio"
         return "video"
     if prefix[:4] == b"\x1a\x45\xdf\xa3":
         return "video"
@@ -71,7 +78,6 @@ def classify_media_type(filename: str, data: bytes, content_type: str = "") -> s
     if prefix[:4] == b"fLaC":
         return "audio"
 
-    suffix = Path(filename or "").suffix.lower()
     if suffix in _IMAGE_EXTENSIONS:
         return "image"
     if suffix in _VIDEO_EXTENSIONS:
