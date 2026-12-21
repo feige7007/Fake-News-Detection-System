@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ class SessionStore:
         target = Path(self.path)
         if target.parent and str(target.parent) not in {"", "."}:
             target.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS sessions (
@@ -60,7 +61,7 @@ class SessionStore:
 
     def ensure_session(self, session_id: str, title: str = "") -> None:
         now = _utc_now()
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             row = conn.execute(
                 "SELECT id FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
@@ -80,7 +81,7 @@ class SessionStore:
     ) -> None:
         """Append one message. Extra data keeps tool calls and reasoning."""
         now = _utc_now()
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             conn.execute(
                 "INSERT INTO messages (session_id, role, content, extra, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
@@ -99,7 +100,7 @@ class SessionStore:
 
     def load(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
         """Return the last ``limit`` messages in order."""
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT role, content, extra FROM messages WHERE session_id = ? "
                 "ORDER BY id DESC LIMIT ?",
@@ -120,7 +121,7 @@ class SessionStore:
         return messages
 
     def list_sessions(self, limit: int = 50) -> list[dict[str, Any]]:
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT id, title, created_at, updated_at FROM sessions "
                 "ORDER BY updated_at DESC LIMIT ?",
@@ -132,7 +133,7 @@ class SessionStore:
         ]
 
     def delete(self, session_id: str) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
             conn.commit()
