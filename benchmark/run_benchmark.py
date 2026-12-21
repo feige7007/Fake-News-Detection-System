@@ -134,6 +134,16 @@ def summarize(results: list[dict]) -> dict:
     return summary
 
 
+def format_summary_line(stage: str, row: dict) -> str:
+    """Format one console summary line using the actual category totals."""
+    return (
+        f"  {stage:<12} real {row['real']['hits']}/{row['real']['total']}  "
+        f"hoax {row['hoax']['hits']}/{row['hoax']['total']}  "
+        f"satire {row['satire']['hits']}/{row['satire']['total']}  "
+        f"overall {row['overall']['hits']}/{row['overall']['total']}"
+    )
+
+
 def build_report(payload: dict) -> str:
     results = payload["results"]
     summary = payload["summary"]
@@ -409,12 +419,7 @@ def main(argv=None) -> int:
 
     print("\nSummary")
     for stage in STAGES:
-        row = payload["summary"][stage]
-        print(
-            f"  {stage:<12} real {row['real']['hits']}/20  "
-            f"hoax {row['hoax']['hits']}/20  satire {row['satire']['hits']}/10  "
-            f"overall {row['overall']['hits']}/{row['overall']['total']}"
-        )
+        print(format_summary_line(stage, payload["summary"][stage]))
     print(f"\nWrote {args.output} and {args.report} in {payload['runtime_seconds']}s")
     return 0
 
