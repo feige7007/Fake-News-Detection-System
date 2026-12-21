@@ -201,6 +201,9 @@ def test_api_key_and_rate_limit_headers():
     assert extract_api_key({"X-API-Key": "xyz"}) == "xyz"
     assert key_is_valid("abc", ("abc", "def"))
     assert key_is_valid("bad", ("abc",)) is False
+    # Non-ASCII input must not raise TypeError from hmac.compare_digest.
+    assert key_is_valid("é", ("abc",)) is False
+    assert key_is_valid("", ("abc",)) is False
 
     limiter = RateLimiter(2)
     assert limiter.check("client").allowed
@@ -208,6 +211,47 @@ def test_api_key_and_rate_limit_headers():
     third = limiter.check("client")
     assert third.allowed is False
     assert third.remaining == 0
+
+
+class _FakeRedis:
+    """Minimal Redis stand-in exposing only eval(), as the limiter now uses."""
+
+    def __init__(self, fail=False):
+        self.calls = []
+        self.counts = {}
+        self.fail = fail
+
+    def eval(self, script, numkeys, key, window):
+        self.calls.append((script, numkeys, key, window))
+        if self.fail:
+            raise RuntimeError("redis down")
+        count = self.counts.get(key, 0) + 1
+        self.counts[key] = count
+        ttl = window if count == 1 else window - 1
+        return count, ttl
+
+
+def test_rate_limiter_redis_uses_atomic_eval():
+    redis = _FakeRedis()
+    limiter = RateLimiter(2, window_seconds=60)
+    limiter._client = redis
+
+    first = limiter.check("client")
+    assert first.allowed
+    assert first.reset_seconds == 60
+    assert len(redis.calls) == 1
+    assert "EXPIRE" in redis.calls[0][0]
+
+
+def test_rate_limiter_redis_error_falls_back_to_memory():
+    redis = _FakeRedis(fail=True)
+    limiter = RateLimiter(2, window_seconds=60)
+    limiter._client = redis
+
+    result = limiter.check("client")
+
+    assert result.allowed
+    assert limiter._hits["client"][0] == 1
 
 
 def test_api_protection_and_audit_endpoint():
