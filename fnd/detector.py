@@ -333,6 +333,8 @@ class Detector:
         except Exception as exc:  # noqa: BLE001 - gatekeeper must not stop the run
             logger.info("Check-worthiness failed: %s", exc)
             checkworthy, worth_score, claims = True, 0.0, []
+        if not self.settings.enable_claims:
+            claims = []
         trail.append(
             TrailStep(
                 "decision",
