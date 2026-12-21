@@ -2,7 +2,23 @@ from __future__ import annotations
 
 from fnd import media
 from fnd.config import Settings
-from fnd.media import analyze_media
+from fnd.media import analyze_media, classify_media_type
+
+
+def test_classify_media_type_m4a_audio():
+    m4a = b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00"
+
+    assert classify_media_type("voice.m4a", m4a) == "audio"
+    assert classify_media_type("voice.m4a", m4a, "audio/mp4") == "audio"
+    # Brand alone (no telling extension) must also classify as audio.
+    assert classify_media_type("download", m4a) == "audio"
+
+
+def test_classify_media_type_mp4_video():
+    mp4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x00\x00"
+
+    assert classify_media_type("clip.mp4", mp4) == "video"
+    assert classify_media_type("clip.mp4", mp4, "") == "video"
 
 
 def test_label_matching_is_token_aware():
