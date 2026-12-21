@@ -42,6 +42,16 @@ def test_cli_check_prints_text_and_json(monkeypatch, capsys):
     assert payload["trail"]
 
 
+def test_cli_check_offline_rejects_url_without_network(monkeypatch, capsys):
+    def boom(_url, _settings):
+        raise AssertionError("scrape_url must not be called in offline mode")
+
+    monkeypatch.setattr(cli, "_scrape", boom)
+
+    assert cli.main(["check", "--offline", "--url", "https://example.com/story"]) == 2
+    assert "offline" in capsys.readouterr().err.lower()
+
+
 def test_cli_check_rejects_short_text_and_missing_input(monkeypatch, capsys):
     assert cli.main(["check", "short"]) == 2
     assert "few sentences" in capsys.readouterr().err
