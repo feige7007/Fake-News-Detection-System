@@ -18,6 +18,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 from .text_utils import normalize_whitespace, similarity
@@ -100,7 +101,7 @@ def build_index(feed, db_path: str | Path) -> int:
     """Create or replace a search index from a parsed feed. Returns item count."""
     target = Path(db_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(target) as connection:
+    with closing(sqlite3.connect(target)) as connection, connection:
         connection.execute("DROP TABLE IF EXISTS claim_reviews_fts")
         connection.execute("DROP TABLE IF EXISTS claim_reviews")
         connection.execute(
@@ -191,7 +192,7 @@ def search(
     if not tokens:
         return []
     try:
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection:
             connection.row_factory = sqlite3.Row
             try:
                 match = " OR ".join('"' + token.replace('"', "") + '"' for token in tokens)
