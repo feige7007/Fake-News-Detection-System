@@ -33,6 +33,23 @@ def test_home_page_renders(client):
     assert b"data-sample" in response.data
 
 
+def test_401_response_carries_request_id():
+    """A request rejected by protect_api must still get a request id."""
+    settings = Settings(api_keys=("secret-key",), enable_web_check=False)
+    app = create_app(settings, detector=Detector(settings))
+    app.config.update(TESTING=True)
+
+    supplied = app.test_client().post(
+        "/api/predict", json={"text": "hello"}, headers={"X-Request-ID": "client-id"}
+    )
+    assert supplied.status_code == 401
+    assert supplied.headers["X-Request-ID"] == "client-id"
+
+    generated = app.test_client().post("/api/predict", json={"text": "hello"})
+    assert generated.status_code == 401
+    assert generated.headers["X-Request-ID"]
+
+
 def test_security_headers_probes_and_request_id(client):
     live = client.get("/livez", headers={"X-Request-ID": "req-123"})
     assert live.status_code == 200
