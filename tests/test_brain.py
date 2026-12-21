@@ -832,3 +832,32 @@ def test_session_store_roundtrip_extra_fields(tmp_path: Path):
     messages = store.load("s1")
     assert messages[0]["tool_calls"] == [{"id": "c1"}]
     assert messages[0]["reasoning"] == "why"
+
+
+def test_chat_completions_payload_includes_max_tokens():
+    """max_tokens must be sent for OpenAI-compatible providers too."""
+    chat_payload = {
+        "choices": [
+            {"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}
+        ]
+    }
+    center = FakeCenter(FakeResponse(200, chat_payload))
+    client = BrainClient(make_runtime(), http_post=center, sleep=lambda _s: None)
+
+    client.chat([{"role": "user", "content": "hi"}], max_tokens=16)
+
+    assert center.calls[0]["json"]["max_tokens"] == 16
+
+
+def test_anthropic_payload_includes_max_tokens():
+    target = make_target(api_mode="anthropic_messages", base_url="http://x/v1")
+    anthropic_payload = {
+        "content": [{"type": "text", "text": "ok"}],
+        "stop_reason": "end_turn",
+    }
+    center = FakeCenter(FakeResponse(200, anthropic_payload))
+    client = BrainClient(make_runtime(target), http_post=center, sleep=lambda _s: None)
+
+    client.chat([{"role": "user", "content": "hi"}], max_tokens=16)
+
+    assert center.calls[0]["json"]["max_tokens"] == 16
