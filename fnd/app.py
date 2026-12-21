@@ -70,8 +70,23 @@ def create_app(
     app.extensions["audit_store"] = audit_store
     app.extensions["rate_limiter"] = rate_limiter
 
+    def ensure_request_id():
+        """Set g.request_id early so protected responses (401/429) carry it too."""
+        if getattr(g, "request_id", None):
+            return
+        incoming = request.headers.get("X-Request-ID", "")
+        if (
+            incoming
+            and len(incoming) <= 128
+            and all(ch.isalnum() or ch in "-_." for ch in incoming)
+        ):
+            g.request_id = incoming
+        else:
+            g.request_id = uuid.uuid4().hex[:16]
+
     @app.before_request
     def protect_api():
+        ensure_request_id()
         if not request.path.startswith("/api/"):
             return None
         if request.method == "OPTIONS":
@@ -106,15 +121,7 @@ def create_app(
     @app.before_request
     def start_request():
         g.request_started = time.perf_counter()
-        incoming = request.headers.get("X-Request-ID", "")
-        if (
-            incoming
-            and len(incoming) <= 128
-            and all(ch.isalnum() or ch in "-_." for ch in incoming)
-        ):
-            g.request_id = incoming
-        else:
-            g.request_id = uuid.uuid4().hex[:16]
+        ensure_request_id()
         return None
 
     @app.after_request
