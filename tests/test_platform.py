@@ -201,6 +201,9 @@ def test_api_key_and_rate_limit_headers():
     assert extract_api_key({"X-API-Key": "xyz"}) == "xyz"
     assert key_is_valid("abc", ("abc", "def"))
     assert key_is_valid("bad", ("abc",)) is False
+    # Non-ASCII input must not raise TypeError from hmac.compare_digest.
+    assert key_is_valid("é", ("abc",)) is False
+    assert key_is_valid("", ("abc",)) is False
 
     limiter = RateLimiter(2)
     assert limiter.check("client").allowed
