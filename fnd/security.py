@@ -48,7 +48,22 @@ def key_is_valid(provided: str, expected: tuple[str, ...]) -> bool:
         return True
     if not provided:
         return False
-    return any(hmac.compare_digest(provided, key) for key in expected)
+    # compare_digest on str raises TypeError for non-ASCII values; compare bytes.
+    candidate = provided.encode("utf-8")
+    return any(
+        hmac.compare_digest(candidate, key.encode("utf-8"))
+        for key in expected
+    )
+
+
+_RATE_LIMIT_LUA = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+local ttl = redis.call('TTL', KEYS[1])
+return {count, ttl}
+"""
 
 
 class RateLimiter:
@@ -93,10 +108,12 @@ class RateLimiter:
         if self._client is not None:
             try:
                 key = self.prefix + identifier
-                count = int(self._client.incr(key))
-                if count == 1:
-                    self._client.expire(key, window)
-                ttl = int(self._client.ttl(key))
+                # Atomic INCR + EXPIRE: a crash between two separate calls could
+                # leave the counter key in Redis without a TTL forever.
+                count, ttl = self._client.eval(
+                    _RATE_LIMIT_LUA, 1, key, window
+                )
+                count, ttl = int(count), int(ttl)
                 if ttl < 0:
                     ttl = window
                 allowed = count <= self.limit
