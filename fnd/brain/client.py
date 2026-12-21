@@ -484,6 +484,7 @@ class BrainClient:
                 "model": model_name,
                 "messages": messages,
                 "temperature": temperature,
+                "max_tokens": max_tokens or self.max_tokens,
             }
             if tools:
                 payload["tools"] = tools
