@@ -16,6 +16,19 @@ ARTICLE = (
 )
 
 
+def test_enable_claims_false_yields_no_claims_with_gatekeeper():
+    """The System 1 gatekeeper must respect the enable_claims switch."""
+    settings = Settings(enable_claims=False, enable_decision=True)
+    detector = Detector(
+        settings,
+        transformer=FakeModel("Real", 80.0),
+        web_checker=lambda _text: None,
+    )
+    verdict = detector.analyze(ARTICLE)
+    assert verdict.claims == ()
+    assert verdict.to_dict()["claims"] == []
+
+
 def test_web_hit_stops_the_pipeline():
     model = FakeModel("Fake", 99.0)
     detector = Detector(
