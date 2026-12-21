@@ -70,8 +70,23 @@ def create_app(
     app.extensions["audit_store"] = audit_store
     app.extensions["rate_limiter"] = rate_limiter
 
+    def ensure_request_id():
+        """Set g.request_id early so protected responses (401/429) carry it too."""
+        if getattr(g, "request_id", None):
+            return
+        incoming = request.headers.get("X-Request-ID", "")
+        if (
+            incoming
+            and len(incoming) <= 128
+            and all(ch.isalnum() or ch in "-_." for ch in incoming)
+        ):
+            g.request_id = incoming
+        else:
+            g.request_id = uuid.uuid4().hex[:16]
+
     @app.before_request
     def protect_api():
+        ensure_request_id()
         if not request.path.startswith("/api/"):
             return None
         if request.method == "OPTIONS":
@@ -106,15 +121,7 @@ def create_app(
     @app.before_request
     def start_request():
         g.request_started = time.perf_counter()
-        incoming = request.headers.get("X-Request-ID", "")
-        if (
-            incoming
-            and len(incoming) <= 128
-            and all(ch.isalnum() or ch in "-_." for ch in incoming)
-        ):
-            g.request_id = incoming
-        else:
-            g.request_id = uuid.uuid4().hex[:16]
+        ensure_request_id()
         return None
 
     @app.after_request
@@ -360,6 +367,17 @@ def _error_response(message: str, *, json_response: bool, status: int = 422, met
     )
 
 
+def _json_object_body():
+    """Return a dict JSON body, or a 422 error response for non-object JSON."""
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return {}, None
+    if not isinstance(payload, dict):
+        message = "JSON body must be an object."
+        return None, (jsonify({"error": message}), 422)
+    return payload, None
+
+
 def _handle(
     detector: Detector,
     settings: Settings,
@@ -376,7 +394,9 @@ def _handle(
         return render_template("error.html", code=413, message=message), 413
 
     if json_response:
-        payload = request.get_json(silent=True) or {}
+        payload, error = _json_object_body()
+        if error is not None:
+            return error
         url_input = normalize_whitespace(str(payload.get("url", "")))
         text_input = normalize_whitespace(str(payload.get("text", "")))
     else:
@@ -481,7 +501,9 @@ def _handle_media(
         content_type = upload.mimetype or ""
         data = upload.read()
     else:
-        payload = request.get_json(silent=True) or {}
+        payload, error = _json_object_body()
+        if error is not None:
+            return error
         filename = str(payload.get("filename", "upload.bin"))
         content_type = str(payload.get("content_type", ""))
         encoded = payload.get("data_base64") or payload.get("data") or ""
